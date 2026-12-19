@@ -756,7 +756,7 @@ async function renderMonitor(){
    if(!unique.has(code)&&!seenNames.has(name)){unique.set(code,{...x,cashier:b.cashier||'Cashier'});seenNames.add(name);}
   }));
   const rows=[...unique.values()].sort((a,b)=>a.name.localeCompare(b.name));
-  const txt=['Date: '+displayDate(date),'Shift- A',...rows.map((x,i)=>`${i+1}. ${x.name}${x.designation&&x.designation!=='Porter'?' ('+x.designation+')':''} - ${x.code}`)].join('\\n');
+  const txt=['Date: '+displayDate(date).replace(/-/g,'/'),'Final List',...rows.map((x,i)=>`${i+1}. ${x.name}${x.designation&&x.designation!=='Porter'?' ('+x.designation+')':''} - ${x.code}`)].join('\\n');
   el.innerHTML=rows.length?'<div class="monitor-card"><b>FINAL ATTENDANCE · '+rows.length+' unique employees · '+batches.length+' copied batches</b><pre>'+escapeHtml(txt)+'</pre><button class="btn secondary" id="copyUniqueFinal">COPY FINAL LIST</button></div>':'<div class="empty">No finalized attendance for this date.</div>';
   const btn=$('copyUniqueFinal');if(btn)btn.onclick=()=>copyRaw(txt);
  }catch(err){console.error(err);el.innerHTML='<div class="empty">Unable to load shared attendance. Check Firestore Rules and internet.</div>';}
