@@ -284,8 +284,8 @@ function offCodesForDate(){
 }
 function getAttendance(){return read('umc_att_'+$('workDate').value,[]).filter(x=>!!byCode(x.code))}
 function saveAttendance(v){write('umc_att_'+$('workDate').value,v)}
-function getOff(){return offCodesForDate().map(byCode).filter(Boolean)}
-function getAbsent(){const present=new Set(getAttendance().map(x=>String(x.code)));const off=new Set(offCodesForDate());return activeEmployees().filter(e=>(e.designation||'Porter').toLowerCase()==='porter'&&(suspended.includes(String(e.code))||(!present.has(String(e.code))&&!off.has(String(e.code)))))}
+function getOff(){const present=new Set(getAttendance().map(x=>String(x.code)));return offCodesForDate().filter(c=>!present.has(String(c))).map(byCode).filter(Boolean)}
+function getAbsent(){const present=new Set(getAttendance().map(x=>String(x.code)));const off=new Set(offCodesForDate());return activeEmployees().filter(e=>!present.has(String(e.code))&&!off.has(String(e.code)))}
 function designation(e){return e.designation&&e.designation.toLowerCase()!=='porter'?' ('+e.designation+')':''}
 function formatRows(list,markSuspended=false){return list.length?list.map((e,i)=>`${i+1}. ${e.name}${designation(e)}${markSuspended&&suspended.includes(String(e.code))?' (Suspended)':''} - ${e.code}`).join('\n'):'No employees'}
 function listText(which){
@@ -317,7 +317,7 @@ function renderDesignationEmployees(){
 }
 function addDesignationAttendance(code){
  const e=byCode(code);if(!e)return;
- if(offCodesForDate().includes(String(e.code))){alert('This employee is Off Day today.');return;}
+ 
  const rows=getAttendance();if(rows.some(x=>String(x.code)===String(e.code))){alert('This employee has already been added to attendance.');return;}
  rows.push({code:String(e.code),name:e.name,designation:e.designation||'Porter'});rows.sort((a,b)=>a.name.localeCompare(b.name));saveAttendance(rows);renderUserPanel();
 }
@@ -566,7 +566,7 @@ function addAttendance(){
  if(isBatchLocked()){alert('This batch is finalized. Press CLEAR to start a new batch.');return;}
  const e=selectedEmployee||byCode($('employeeCode').value.trim());if(!e){alert('Enter an employee code and select the employee from the list.');return;}
  if(suspended.includes(String(e.code))){alert('This employee is Suspended. Admin must Unsuspend before attendance can be added.');return;}
- if(offCodesForDate().includes(String(e.code))){alert('This employee is Off Day today.');return;}
+ 
  const date=$('workDate').value,alreadyFinal=readFinal().some(b=>b.date===date&&b.rows.some(x=>String(x.code)===String(e.code)));
  if(alreadyFinal||getAttendance().some(x=>String(x.code)===String(e.code))){alert('This employee has already been entered for this date. Duplicate entries are not allowed.');return;}
  const rows=getAttendance();rows.push({code:String(e.code),name:e.name,designation:e.designation||'Porter',cashier:currentCashier?.name||'Local User'});rows.sort((a,b)=>a.name.localeCompare(b.name));saveAttendance(rows);$('employeeCode').value='';selectedEmployee=null;renderUserPanel();
