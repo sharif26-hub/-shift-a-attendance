@@ -136,7 +136,7 @@ input:focus,select:focus{border-color:var(--g2);box-shadow:0 0 0 3px #238b5018}
  <nav class="tiles">
   <button class="tile" onclick="openUserPanel('attendance')"><span class="ico">✓</span><span>Attendance</span></button>
   <button class="tile" onclick="openUserPanel('off')"><span class="ico">▦</span><span>Off Day List</span></button>
-  <button class="tile absent" onclick="openUserPanel('absent')"><span class="ico">✕</span><span>Absent List</span></button>
+  <button id="cashierAbsentTile" class="tile absent" onclick="openUserPanel('absent')"><span class="ico">✕</span><span>Absent List</span></button>
   <button class="tile designation" onclick="openUserPanel('designation')"><span class="ico">▾</span><span>Designation Attendance</span></button>
  </nav>
 </section>
@@ -328,7 +328,7 @@ function addDesignationAttendance(code){
  rows.push({code:String(e.code),name:e.name,designation:e.designation||'Porter'});rows.sort((a,b)=>a.name.localeCompare(b.name));saveAttendance(rows);renderUserPanel();
 }
 
-function openUserPanel(which){currentView=which;$('userHome').classList.add('hidden');$('userPanel').classList.remove('hidden');renderUserPanel();refreshSharedAttendanceForVisiblePanel()}
+function openUserPanel(which){if(currentCashier&&which==='absent'){alert('Absent List is available to Admin only.');return;}currentView=which;$('userHome').classList.add('hidden');$('userPanel').classList.remove('hidden');renderUserPanel();refreshSharedAttendanceForVisiblePanel()}
 function backHome(){$('userPanel').classList.add('hidden');$('userHome').classList.remove('hidden');$('employeeCode').value='';selectedEmployee=null}
 function liveSearch(){
  const raw=$('employeeCode').value.trim(),box=$('suggestions');selectedEmployee=null;$('preview').style.display='none';box.innerHTML='';
@@ -599,7 +599,7 @@ async function cashierLogin(){
   const cred=await umcCashierAuth.signInWithEmailAndPassword(cashierAuthEmail(phone),pass);
   const snap=await umcCashierDb.collection('users').doc(cred.user.uid).get();
   if(!snap.exists||snap.data().role!=='cashier'||snap.data().active!==true){await umcCashierAuth.signOut();alert('This cashier account is inactive or not registered. Contact Admin.');return;}
-  const profile=snap.data();currentCashier={id:cred.user.uid,name:profile.name,phone:profile.phone};
+  const profile=snap.data();currentCashier={id:cred.user.uid,name:profile.name,phone:profile.phone};$('cashierAbsentTile').classList.add('hidden');
   // Show the dashboard immediately after authentication; roster sync continues in background.
   hideScreens();$('userHome').classList.remove('hidden');$('cashierPassword').value='';
   renderUserPanel();
@@ -729,7 +729,7 @@ async function renderMonitor(){
   el.innerHTML=live.map(b=>{const t=['Date: '+displayDate(b.date),'Shift- A',...(b.rows||[]).map((e,i)=>`${i+1}. ${e.name}${e.designation&&e.designation!=='Porter'?' ('+e.designation+')':''} - ${e.code}`)].join('\n');return `<div class="monitor-card"><b>${escapeHtml(b.cashier||'Cashier')} · ${(b.copiedAt?.toDate?.()||new Date()).toLocaleString()} · ${(b.rows||[]).length} entries</b><pre>${escapeHtml(t)}</pre><button class="btn secondary" onclick='copyRaw(${JSON.stringify(t).replace(/'/g, '&#39;')})'>COPY FINAL LIST</button></div>`}).join('')||'<div class="empty">No finalized attendance lists for this date.</div>';
  }catch(err){console.error(err);el.innerHTML='<div class="empty">Unable to load shared attendance. Check Firestore Rules and internet.</div>';}
 }
-async function loginAdmin(){const password=$('adminPassword').value;if(!password){alert('Enter Admin Password.');return;}if(!umcFirebaseAuth){alert('Firebase is not configured.');return;}try{const c=await umcFirebaseAuth.signInWithEmailAndPassword(ADMIN_EMAIL,password);if(!c.user||c.user.uid!==ADMIN_UID||c.user.email.toLowerCase()!==ADMIN_EMAIL.toLowerCase()){await umcFirebaseAuth.signOut();alert('This account is not authorized as Admin.');return;}adminAuthed=true;try{const seed=await umcFirestore.collection('employees').limit(1).get();if(seed.empty)await syncMasterToCloud();}catch(syncErr){console.warn('Initial roster sync deferred',syncErr)}hideScreens();$('adminPanel').classList.remove('hidden');$('adminWork').classList.add('hidden');$('adminPassword').value='';}catch(e){console.error(e);alert('Admin login failed. Check password and Firebase connection.');}}
+async function loginAdmin(){const password=$('adminPassword').value;if(!password){alert('Enter Admin Password.');return;}if(!umcFirebaseAuth){alert('Firebase is not configured.');return;}try{const c=await umcFirebaseAuth.signInWithEmailAndPassword(ADMIN_EMAIL,password);if(!c.user||c.user.uid!==ADMIN_UID||c.user.email.toLowerCase()!==ADMIN_EMAIL.toLowerCase()){await umcFirebaseAuth.signOut();alert('This account is not authorized as Admin.');return;}adminAuthed=true;$('cashierAbsentTile').classList.remove('hidden');try{const seed=await umcFirestore.collection('employees').limit(1).get();if(seed.empty)await syncMasterToCloud();}catch(syncErr){console.warn('Initial roster sync deferred',syncErr)}hideScreens();$('adminPanel').classList.remove('hidden');$('adminWork').classList.add('hidden');$('adminPassword').value='';}catch(e){console.error(e);alert('Admin login failed. Check password and Firebase connection.');}}
 async function loginCashier(){return cashierLogin()}
 
 
