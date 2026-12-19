@@ -748,11 +748,14 @@ async function renderMonitor(){
  const date=$('monitorDate')?.value||$('workDate').value,el=$('monitorList');if(!el)return;el.innerHTML='<div class="empty">Loading finalized attendance…</div>';
  try{
   if(!umcFirestore)throw new Error('No Firestore');
-  const snap=await umcFirestore.collection('attendanceBatches').where('date','==',date).get();const now=Date.now(),rows=snap.docs.map(d=>({id:d.id,...d.data()})).filter(b=>b.finalized===true);
-  const expired=rows.filter(b=>b.expiresAt&&b.expiresAt.toMillis()<=now);
-  if(expired.length){const b=umcFirestore.batch();expired.forEach(x=>b.delete(umcFirestore.collection('attendanceBatches').doc(x.id)));await b.commit()}
-  const live=rows.filter(b=>!b.expiresAt||b.expiresAt.toMillis()>now).sort((a,b)=>a.copiedAt?.toMillis?.()-b.copiedAt?.toMillis?.());
-  el.innerHTML=live.map(b=>{const t=['Date: '+displayDate(b.date),'Shift- A',...(b.rows||[]).map((e,i)=>`${i+1}. ${e.name}${e.designation&&e.designation!=='Porter'?' ('+e.designation+')':''} - ${e.code}`)].join('\n');return `<div class="monitor-card"><b>${escapeHtml(b.cashier||'Cashier')} · ${(b.copiedAt?.toDate?.()||new Date()).toLocaleString()} · ${(b.rows||[]).length} entries</b><pre>${escapeHtml(t)}</pre><button class="btn secondary" onclick='copyRaw(${JSON.stringify(t).replace(/'/g, '&#39;')})'>COPY FINAL LIST</button></div>`}).join('')||'<div class="empty">No finalized attendance lists for this date.</div>';
+  const snap=await umcFirestore.collection('attendanceBatches').where('date','==',date).get(),now=Date.now();
+  const batches=snap.docs.map(d=>({id:d.id,...d.data()})).filter(b=>b.finalized===true&&(!b.expiresAt||b.expiresAt.toMillis()>now)).sort((a,b)=>(a.copiedAt?.toMillis?.()||0)-(b.copiedAt?.toMillis?.()||0));
+  const unique=new Map();
+  batches.forEach(b=>(b.rows||[]).forEach(x=>{const code=String(x.code);if(!unique.has(code))unique.set(code,{...x,cashier:b.cashier||'Cashier'})}));
+  const rows=[...unique.values()].sort((a,b)=>a.name.localeCompare(b.name));
+  const txt=['Date: '+displayDate(date),'Shift- A',...rows.map((x,i)=>`${i+1}. ${x.name}${x.designation&&x.designation!=='Porter'?' ('+x.designation+')':''} - ${x.code}`)].join('\\n');
+  el.innerHTML=rows.length?'<div class="monitor-card"><b>FINAL ATTENDANCE · '+rows.length+' unique employees · '+batches.length+' copied batches</b><pre>'+escapeHtml(txt)+'</pre><button class="btn secondary" id="copyUniqueFinal">COPY FINAL LIST</button></div>':'<div class="empty">No finalized attendance for this date.</div>';
+  const btn=$('copyUniqueFinal');if(btn)btn.onclick=()=>copyRaw(txt);
  }catch(err){console.error(err);el.innerHTML='<div class="empty">Unable to load shared attendance. Check Firestore Rules and internet.</div>';}
 }
 async function loginAdmin(){const password=$('adminPassword').value;if(!password){alert('Enter Admin Password.');return;}if(!umcFirebaseAuth){alert('Firebase is not configured.');return;}try{const c=await umcFirebaseAuth.signInWithEmailAndPassword(ADMIN_EMAIL,password);if(!c.user||c.user.uid!==ADMIN_UID||c.user.email.toLowerCase()!==ADMIN_EMAIL.toLowerCase()){await umcFirebaseAuth.signOut();alert('This account is not authorized as Admin.');return;}adminAuthed=true;$('cashierAbsentTile').classList.remove('hidden');$('testResetBtn').classList.remove('hidden');try{await cleanupExpiredAttendance();const seed=await umcFirestore.collection('employees').limit(1).get();if(seed.empty)await syncMasterToCloud();}catch(syncErr){console.warn('Initial roster sync deferred',syncErr)}hideScreens();$('adminPanel').classList.remove('hidden');$('adminWork').classList.add('hidden');$('adminPassword').value='';}catch(e){console.error(e);alert('Admin login failed. Check password and Firebase connection.');}}
