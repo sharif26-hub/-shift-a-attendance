@@ -603,7 +603,7 @@ async function cashierLogin(){
   // Show the dashboard immediately after authentication; roster sync continues in background.
   hideScreens();$('userHome').classList.remove('hidden');$('cashierPassword').value='';
   renderUserPanel();
-  Promise.all([syncMasterFromCloud($('workDate').value),syncFinalizedAttendance($('workDate').value)]).then(()=>{if(!$('userHome').classList.contains('hidden'))renderUserPanel();}).catch(err=>console.warn('Background sync failed; using cached data.',err));
+  Promise.all([syncMasterFromCloud($('workDate').value),syncFinalizedAttendance($('workDate').value),cleanupExpiredAttendance()]).then(()=>{if(!$('userHome').classList.contains('hidden'))renderUserPanel();}).catch(err=>console.warn('Background sync failed; using cached data.',err));
  }catch(e){console.error(e);alert(firebaseErrorMessage(e).includes('Firebase operation')?'Invalid mobile number or password.':firebaseErrorMessage(e));}
  finally{if(btn){btn.disabled=false;btn.textContent='LOGIN';}}
 }
@@ -718,8 +718,8 @@ async function copyCurrentList(){
  }
  setBatchLocked(true);const txt=['Date: '+displayDate(date),'Shift- A',...rows.map((e,i)=>`${i+1}. ${e.name}${designation(e)} - ${e.code}`)].join('\n');await copyRaw(txt);renderUserPanel();
 }
-async function deleteCollectionDocs(collectionName,docs){
- for(let i=0;i<docs.length;i+=400){const batch=umcFirestore.batch();docs.slice(i,i+400).forEach(d=>batch.delete(umcFirestore.collection(collectionName).doc(d.id)));await batch.commit();}
+async function deleteCollectionDocs(collectionName,docs,db=activeFirestore()){
+ for(let i=0;i<docs.length;i+=400){const batch=db.batch();docs.slice(i,i+400).forEach(d=>batch.delete(db.collection(collectionName).doc(d.id)));await batch.commit();}
 }
 async function testResetAll(){
  if(!adminAuthed||!umcFirestore){alert('Admin login and internet are required.');return;}
@@ -737,12 +737,12 @@ async function testResetAll(){
  finally{btn.disabled=false;btn.textContent='TEST RESET';}
 }
 async function cleanupExpiredAttendance(){
- if(!umcFirestore||!navigator.onLine)return;
+ const db=activeFirestore();if(!db||!navigator.onLine||(!adminAuthed&&!currentCashier))return;
  const cutoff=Date.now()-12*60*60*1000;
- const [bs,ls]=await Promise.all([umcFirestore.collection('attendanceBatches').get(),umcFirestore.collection('attendanceLocks').get()]);
+ const [bs,ls]=await Promise.all([db.collection('attendanceBatches').get(),db.collection('attendanceLocks').get()]);
  const oldB=bs.docs.filter(d=>{const x=d.data(),t=x.expiresAt?.toMillis?.()||x.copiedAt?.toMillis?.();return t&&t<=Date.now()});
  const oldL=ls.docs.filter(d=>{const x=d.data(),t=x.finalizedAt?.toMillis?.()||x.createdAt?.toMillis?.();return t&&t<=cutoff});
- await deleteCollectionDocs('attendanceBatches',oldB);await deleteCollectionDocs('attendanceLocks',oldL);
+ await deleteCollectionDocs('attendanceBatches',oldB,db);await deleteCollectionDocs('attendanceLocks',oldL,db);
 }
 async function renderMonitor(){
  const date=$('monitorDate')?.value||$('workDate').value,el=$('monitorList');if(!el)return;el.innerHTML='<div class="empty">Loading finalized attendance…</div>';
