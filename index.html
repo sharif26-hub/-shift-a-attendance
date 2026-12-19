@@ -328,7 +328,7 @@ function addDesignationAttendance(code){
  rows.push({code:String(e.code),name:e.name,designation:e.designation||'Porter'});rows.sort((a,b)=>a.name.localeCompare(b.name));saveAttendance(rows);renderUserPanel();
 }
 
-function openUserPanel(which){currentView=which;$('userHome').classList.add('hidden');$('userPanel').classList.remove('hidden');renderUserPanel()}
+function openUserPanel(which){currentView=which;$('userHome').classList.add('hidden');$('userPanel').classList.remove('hidden');renderUserPanel();refreshSharedAttendanceForVisiblePanel()}
 function backHome(){$('userPanel').classList.add('hidden');$('userHome').classList.remove('hidden');$('employeeCode').value='';selectedEmployee=null}
 function liveSearch(){
  const raw=$('employeeCode').value.trim(),box=$('suggestions');selectedEmployee=null;$('preview').style.display='none';box.innerHTML='';
@@ -742,5 +742,21 @@ async function toggleSuspended(code){
 
 
 $('workDate').addEventListener('change',async()=>{if(navigator.onLine&&(currentCashier||adminAuthed)){await Promise.all([syncMasterFromCloud($('workDate').value),syncFinalizedAttendance($('workDate').value)]);if(currentView==='off'||currentView==='absent')renderUserPanel();}});
+
+// Refresh shared finalized attendance so entries from every phone leave the Absent List.
+let sharedAttendanceRefreshBusy=false;
+async function refreshSharedAttendanceForVisiblePanel(){
+ if(sharedAttendanceRefreshBusy||!currentCashier||!navigator.onLine||$('userPanel').classList.contains('hidden'))return;
+ sharedAttendanceRefreshBusy=true;
+ const date=$('workDate').value;
+ try{
+  await syncFinalizedAttendance(date);
+  if(!$('userPanel').classList.contains('hidden')&&$('workDate').value===date)renderUserPanel();
+ }finally{sharedAttendanceRefreshBusy=false;}
+}
+window.addEventListener('focus',refreshSharedAttendanceForVisiblePanel);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshSharedAttendanceForVisiblePanel()});
+setInterval(()=>{if(currentView==='absent'||currentView==='attendance'||currentView==='off'||currentView==='designation')refreshSharedAttendanceForVisiblePanel()},20000);
+
 </script>
 </body></html>
