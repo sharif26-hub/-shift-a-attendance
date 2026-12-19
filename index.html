@@ -285,7 +285,7 @@ function offCodesForDate(){
 function getAttendance(){return read('umc_att_'+$('workDate').value,[]).filter(x=>!!byCode(x.code))}
 function saveAttendance(v){write('umc_att_'+$('workDate').value,v)}
 function getOff(){const present=new Set(getAttendance().map(x=>String(x.code)));return offCodesForDate().filter(c=>!present.has(String(c))).map(byCode).filter(Boolean)}
-function getAbsent(){const present=new Set(getAttendance().map(x=>String(x.code)));const off=new Set(offCodesForDate());return activeEmployees().filter(e=>!present.has(String(e.code))&&!off.has(String(e.code)))}
+function getAbsent(){const present=new Set(getAttendance().map(x=>String(x.code)));const off=new Set(offCodesForDate());return activeEmployees().filter(e=>String(e.designation||'Porter').trim().toLowerCase()==='porter'&&!present.has(String(e.code))&&!off.has(String(e.code)))}
 function designation(e){return e.designation&&e.designation.toLowerCase()!=='porter'?' ('+e.designation+')':''}
 function formatRows(list,markSuspended=false){return list.length?list.map((e,i)=>`${i+1}. ${e.name}${designation(e)}${markSuspended&&suspended.includes(String(e.code))?' (Suspended)':''} - ${e.code}`).join('\n'):'No employees'}
 function listText(which){
