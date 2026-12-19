@@ -752,7 +752,7 @@ async function renderMonitor(){
   const batches=snap.docs.map(d=>({id:d.id,...d.data()})).filter(b=>b.finalized===true&&(!b.expiresAt||b.expiresAt.toMillis()>now)).sort((a,b)=>(a.copiedAt?.toMillis?.()||0)-(b.copiedAt?.toMillis?.()||0));
   const unique=new Map(),seenNames=new Set();
   batches.forEach(b=>(b.rows||[]).forEach(x=>{
-   const code=String(x.code),name=String(x.name||'').trim().replace(/\\s+/g,' ').toLocaleLowerCase();
+   const code=String(x.code),name=String(x.name||'').trim().replace(/\s+/g,' ').toLocaleLowerCase();
    if(!unique.has(code)&&!seenNames.has(name)){unique.set(code,{...x,cashier:b.cashier||'Cashier'});seenNames.add(name);}
   }));
   const rows=[...unique.values()].sort((a,b)=>a.name.localeCompare(b.name));
