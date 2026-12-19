@@ -781,7 +781,7 @@ async function refreshSharedAttendanceForVisiblePanel(){
  }finally{sharedAttendanceRefreshBusy=false;}
 }
 window.addEventListener('focus',refreshSharedAttendanceForVisiblePanel);
-setInterval(()=>{if(adminAuthed&&navigator.onLine)cleanupExpiredAttendance().catch(e=>console.warn('Attendance auto reset cleanup failed',e));},60000);
+setInterval(()=>{if((adminAuthed||currentCashier)&&navigator.onLine)cleanupExpiredAttendance().catch(e=>console.warn('Attendance auto reset cleanup failed',e));},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshSharedAttendanceForVisiblePanel()});
 setInterval(()=>{if(currentView==='absent'||currentView==='attendance'||currentView==='off'||currentView==='designation')refreshSharedAttendanceForVisiblePanel()},20000);
 
