@@ -750,8 +750,11 @@ async function renderMonitor(){
   if(!umcFirestore)throw new Error('No Firestore');
   const snap=await umcFirestore.collection('attendanceBatches').where('date','==',date).get(),now=Date.now();
   const batches=snap.docs.map(d=>({id:d.id,...d.data()})).filter(b=>b.finalized===true&&(!b.expiresAt||b.expiresAt.toMillis()>now)).sort((a,b)=>(a.copiedAt?.toMillis?.()||0)-(b.copiedAt?.toMillis?.()||0));
-  const unique=new Map();
-  batches.forEach(b=>(b.rows||[]).forEach(x=>{const code=String(x.code);if(!unique.has(code))unique.set(code,{...x,cashier:b.cashier||'Cashier'})}));
+  const unique=new Map(),seenNames=new Set();
+  batches.forEach(b=>(b.rows||[]).forEach(x=>{
+   const code=String(x.code),name=String(x.name||'').trim().replace(/\\s+/g,' ').toLocaleLowerCase();
+   if(!unique.has(code)&&!seenNames.has(name)){unique.set(code,{...x,cashier:b.cashier||'Cashier'});seenNames.add(name);}
+  }));
   const rows=[...unique.values()].sort((a,b)=>a.name.localeCompare(b.name));
   const txt=['Date: '+displayDate(date),'Shift- A',...rows.map((x,i)=>`${i+1}. ${x.name}${x.designation&&x.designation!=='Porter'?' ('+x.designation+')':''} - ${x.code}`)].join('\\n');
   el.innerHTML=rows.length?'<div class="monitor-card"><b>FINAL ATTENDANCE · '+rows.length+' unique employees · '+batches.length+' copied batches</b><pre>'+escapeHtml(txt)+'</pre><button class="btn secondary" id="copyUniqueFinal">COPY FINAL LIST</button></div>':'<div class="empty">No finalized attendance for this date.</div>';
