@@ -103,7 +103,7 @@ input:focus,select:focus{border-color:var(--g2);box-shadow:0 0 0 3px #238b5018}
 <body>
 <main class="app">
 <header class="hero">
- <div class="top"><div class="brand">◉ UMC PORTER MANAGEMENT</div><span class="badge">SHIFT A</span></div>
+ <div class="top"><div class="brand">◉ UMC PORTER MANAGEMENT</div><div style="display:flex;align-items:center;gap:6px"><button id="testResetBtn" class="btn danger hidden" style="padding:5px 8px;font-size:10px" onclick="testResetAll()">TEST RESET</button><span class="badge">SHIFT A</span></div></div>
  <div class="sub">United Movement Company · Attendance Management System</div>
 </header>
 
@@ -381,7 +381,7 @@ function cashierLoginNotice(){alert('Cashier login is not active yet. Firebase a
 function openAdminLogin(){hideScreens();$('adminLogin').classList.remove('hidden');$('adminPassword').value=''}
 function closeAdminLogin(){hideScreens();$('loginHome').classList.remove('hidden')}
 async function loginAdmin(){const password=$('adminPassword').value;if(!password){alert('Enter Admin Password.');return;}if(!umcFirebaseAuth){alert('Firebase is not configured yet. Add the Firebase Web API key to firebaseConfig, then try again.');return;}try{const credential=await umcFirebaseAuth.signInWithEmailAndPassword(ADMIN_EMAIL,password);if(!credential.user||credential.user.uid!==ADMIN_UID||credential.user.email.toLowerCase()!==ADMIN_EMAIL.toLowerCase()){await umcFirebaseAuth.signOut();alert('This account is not authorized as Admin.');return;}adminAuthed=true;hideScreens();$('adminPanel').classList.remove('hidden');$('adminWork').classList.add('hidden');$('adminPassword').value='';}catch(error){console.error(error);alert(error.code==='auth/invalid-credential'||error.code==='auth/wrong-password'?'Incorrect Admin password.':'Admin login failed. Check Firebase Authentication setup and internet connection.');}}
-async function logoutAdmin(){adminAuthed=false;try{if(umcFirebaseAuth)await umcFirebaseAuth.signOut();}catch(e){console.error(e)}hideScreens();$('loginHome').classList.remove('hidden')}
+async function logoutAdmin(){adminAuthed=false;$('testResetBtn').classList.add('hidden');try{if(umcFirebaseAuth)await umcFirebaseAuth.signOut();}catch(e){console.error(e)}hideScreens();$('loginHome').classList.remove('hidden')}
 function oldAdminSection(which){
  if(!adminAuthed)return;
  const box=$('adminWork');box.classList.remove('hidden');
@@ -718,6 +718,32 @@ async function copyCurrentList(){
  }
  setBatchLocked(true);const txt=['Date: '+displayDate(date),'Shift- A',...rows.map((e,i)=>`${i+1}. ${e.name}${designation(e)} - ${e.code}`)].join('\n');await copyRaw(txt);renderUserPanel();
 }
+async function deleteCollectionDocs(collectionName,docs){
+ for(let i=0;i<docs.length;i+=400){const batch=umcFirestore.batch();docs.slice(i,i+400).forEach(d=>batch.delete(umcFirestore.collection(collectionName).doc(d.id)));await batch.commit();}
+}
+async function testResetAll(){
+ if(!adminAuthed||!umcFirestore){alert('Admin login and internet are required.');return;}
+ if(!confirm('TEST RESET: Delete ALL attendance batches and attendance locks for every date and every phone? Entry can start again. This cannot be undone.'))return;
+ const btn=$('testResetBtn');btn.disabled=true;btn.textContent='RESETTING...';
+ try{
+  const [batches,locks]=await Promise.all([umcFirestore.collection('attendanceBatches').get(),umcFirestore.collection('attendanceLocks').get()]);
+  await deleteCollectionDocs('attendanceBatches',batches.docs);
+  await deleteCollectionDocs('attendanceLocks',locks.docs);
+  await umcFirestore.collection('settings').doc('attendanceReset').set({resetAt:firebase.firestore.FieldValue.serverTimestamp(),resetAtMs:Date.now()});
+  Object.keys(localStorage).filter(k=>k.startsWith('umc_att_')||k.startsWith('umc_finalized_att_')||k.startsWith('umc_draft_id_')).forEach(k=>localStorage.removeItem(k));
+  alert('Reset complete. All attendance monitoring lists and duplicate locks have been cleared. Entry can start again.');
+  if($('adminWork')&&!$('adminWork').classList.contains('hidden')&&$('monitorList'))renderMonitor();
+ }catch(err){console.error(err);alert('Reset failed: '+(err.message||'Check internet and Firestore permissions.'));}
+ finally{btn.disabled=false;btn.textContent='TEST RESET';}
+}
+async function cleanupExpiredAttendance(){
+ if(!umcFirestore||!navigator.onLine)return;
+ const cutoff=Date.now()-12*60*60*1000;
+ const [bs,ls]=await Promise.all([umcFirestore.collection('attendanceBatches').get(),umcFirestore.collection('attendanceLocks').get()]);
+ const oldB=bs.docs.filter(d=>{const x=d.data(),t=x.expiresAt?.toMillis?.()||x.copiedAt?.toMillis?.();return t&&t<=Date.now()});
+ const oldL=ls.docs.filter(d=>{const x=d.data(),t=x.finalizedAt?.toMillis?.()||x.createdAt?.toMillis?.();return t&&t<=cutoff});
+ await deleteCollectionDocs('attendanceBatches',oldB);await deleteCollectionDocs('attendanceLocks',oldL);
+}
 async function renderMonitor(){
  const date=$('monitorDate')?.value||$('workDate').value,el=$('monitorList');if(!el)return;el.innerHTML='<div class="empty">Loading finalized attendance…</div>';
  try{
@@ -729,7 +755,7 @@ async function renderMonitor(){
   el.innerHTML=live.map(b=>{const t=['Date: '+displayDate(b.date),'Shift- A',...(b.rows||[]).map((e,i)=>`${i+1}. ${e.name}${e.designation&&e.designation!=='Porter'?' ('+e.designation+')':''} - ${e.code}`)].join('\n');return `<div class="monitor-card"><b>${escapeHtml(b.cashier||'Cashier')} · ${(b.copiedAt?.toDate?.()||new Date()).toLocaleString()} · ${(b.rows||[]).length} entries</b><pre>${escapeHtml(t)}</pre><button class="btn secondary" onclick='copyRaw(${JSON.stringify(t).replace(/'/g, '&#39;')})'>COPY FINAL LIST</button></div>`}).join('')||'<div class="empty">No finalized attendance lists for this date.</div>';
  }catch(err){console.error(err);el.innerHTML='<div class="empty">Unable to load shared attendance. Check Firestore Rules and internet.</div>';}
 }
-async function loginAdmin(){const password=$('adminPassword').value;if(!password){alert('Enter Admin Password.');return;}if(!umcFirebaseAuth){alert('Firebase is not configured.');return;}try{const c=await umcFirebaseAuth.signInWithEmailAndPassword(ADMIN_EMAIL,password);if(!c.user||c.user.uid!==ADMIN_UID||c.user.email.toLowerCase()!==ADMIN_EMAIL.toLowerCase()){await umcFirebaseAuth.signOut();alert('This account is not authorized as Admin.');return;}adminAuthed=true;$('cashierAbsentTile').classList.remove('hidden');try{const seed=await umcFirestore.collection('employees').limit(1).get();if(seed.empty)await syncMasterToCloud();}catch(syncErr){console.warn('Initial roster sync deferred',syncErr)}hideScreens();$('adminPanel').classList.remove('hidden');$('adminWork').classList.add('hidden');$('adminPassword').value='';}catch(e){console.error(e);alert('Admin login failed. Check password and Firebase connection.');}}
+async function loginAdmin(){const password=$('adminPassword').value;if(!password){alert('Enter Admin Password.');return;}if(!umcFirebaseAuth){alert('Firebase is not configured.');return;}try{const c=await umcFirebaseAuth.signInWithEmailAndPassword(ADMIN_EMAIL,password);if(!c.user||c.user.uid!==ADMIN_UID||c.user.email.toLowerCase()!==ADMIN_EMAIL.toLowerCase()){await umcFirebaseAuth.signOut();alert('This account is not authorized as Admin.');return;}adminAuthed=true;$('cashierAbsentTile').classList.remove('hidden');$('testResetBtn').classList.remove('hidden');try{await cleanupExpiredAttendance();const seed=await umcFirestore.collection('employees').limit(1).get();if(seed.empty)await syncMasterToCloud();}catch(syncErr){console.warn('Initial roster sync deferred',syncErr)}hideScreens();$('adminPanel').classList.remove('hidden');$('adminWork').classList.add('hidden');$('adminPassword').value='';}catch(e){console.error(e);alert('Admin login failed. Check password and Firebase connection.');}}
 async function loginCashier(){return cashierLogin()}
 
 
@@ -755,6 +781,7 @@ async function refreshSharedAttendanceForVisiblePanel(){
  }finally{sharedAttendanceRefreshBusy=false;}
 }
 window.addEventListener('focus',refreshSharedAttendanceForVisiblePanel);
+setInterval(()=>{if(adminAuthed&&navigator.onLine)cleanupExpiredAttendance().catch(e=>console.warn('Attendance auto reset cleanup failed',e));},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshSharedAttendanceForVisiblePanel()});
 setInterval(()=>{if(currentView==='absent'||currentView==='attendance'||currentView==='off'||currentView==='designation')refreshSharedAttendanceForVisiblePanel()},20000);
 
