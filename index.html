@@ -282,7 +282,13 @@ function offCodesForDate(){
  codes=[...new Set([...codes,...custom.map(String)])];
  return codes.filter(c=>!!byCode(c));
 }
-function getAttendance(){return read('umc_att_'+$('workDate').value,[]).filter(x=>!!byCode(x.code))}
+function finalizedAttendanceCache(date){return read('umc_finalized_att_'+date,[])}
+function getAttendance(){const date=$('workDate').value,local=read('umc_att_'+date,[]),cloud=finalizedAttendanceCache(date).flatMap(b=>(b.rows||[]).map(x=>({...x,finalized:true,cashier:b.cashier||'Cashier'})));const all=new Map();[...local,...cloud].forEach(x=>{if(x&&x.code!=null&&byCode(x.code))all.set(String(x.code),x)});return [...all.values()]}
+async function syncFinalizedAttendance(date){
+ const db=activeFirestore();if(!db||!navigator.onLine||!date)return;
+ try{const snap=await db.collection('attendanceBatches').where('date','==',date).get();const now=Date.now();const batches=snap.docs.map(d=>({id:d.id,...d.data()})).filter(b=>b.finalized===true&&(!b.expiresAt||b.expiresAt.toMillis()>now));write('umc_finalized_att_'+date,batches);return batches.length}
+ catch(e){console.warn('Finalized attendance sync failed; using cached lists.',e)}
+}
 function saveAttendance(v){write('umc_att_'+$('workDate').value,v)}
 function getOff(){const present=new Set(getAttendance().map(x=>String(x.code)));return offCodesForDate().filter(c=>!present.has(String(c))).map(byCode).filter(Boolean)}
 function getAbsent(){const present=new Set(getAttendance().map(x=>String(x.code)));const off=new Set(offCodesForDate());return activeEmployees().filter(e=>String(e.designation||'Porter').trim().toLowerCase()==='porter'&&!present.has(String(e.code))&&!off.has(String(e.code)))}
@@ -597,13 +603,13 @@ async function cashierLogin(){
   // Show the dashboard immediately after authentication; roster sync continues in background.
   hideScreens();$('userHome').classList.remove('hidden');$('cashierPassword').value='';
   renderUserPanel();
-  syncMasterFromCloud($('workDate').value).then(()=>{if(!$('userHome').classList.contains('hidden'))renderUserPanel();}).catch(err=>console.warn('Background roster sync failed; using cached data.',err));
+  Promise.all([syncMasterFromCloud($('workDate').value),syncFinalizedAttendance($('workDate').value)]).then(()=>{if(!$('userHome').classList.contains('hidden'))renderUserPanel();}).catch(err=>console.warn('Background sync failed; using cached data.',err));
  }catch(e){console.error(e);alert(firebaseErrorMessage(e).includes('Firebase operation')?'Invalid mobile number or password.':firebaseErrorMessage(e));}
  finally{if(btn){btn.disabled=false;btn.textContent='LOGIN';}}
 }
 async function loginAdmin(){const password=$('adminPassword').value;if(!password){alert('Enter Admin Password.');return;}if(!umcFirebaseAuth){alert('Firebase is not configured yet. Add the Firebase Web API key to firebaseConfig, then try again.');return;}try{const credential=await umcFirebaseAuth.signInWithEmailAndPassword(ADMIN_EMAIL,password);if(!credential.user||credential.user.uid!==ADMIN_UID||credential.user.email.toLowerCase()!==ADMIN_EMAIL.toLowerCase()){await umcFirebaseAuth.signOut();alert('This account is not authorized as Admin.');return;}adminAuthed=true;hideScreens();$('adminPanel').classList.remove('hidden');$('adminWork').classList.add('hidden');$('adminPassword').value='';}catch(error){console.error(error);alert(error.code==='auth/invalid-credential'||error.code==='auth/wrong-password'?'Incorrect Admin password.':'Admin login failed. Check Firebase Authentication setup and internet connection.');}}
 function adminViewList(which){if(!adminAuthed)return;currentView=which;$('adminWork').classList.remove('hidden');$('adminWork').innerHTML=`<div class="panel"><div class="listhead"><h2>${which==='off'?'Off Day List':'Absent List'}</h2><button class="btn secondary" onclick="adminSection('monitor')">BACK</button></div><label>WORKING DATE</label><input id="adminDate" type="date" value="${$('workDate').value}" onchange="showAdminDailyList('${which}')"><div id="adminDailyList"></div></div>`;showAdminDailyList(which);}
-function showAdminDailyList(which){const d=$('adminDate').value;$('workDate').value=d;const list=which==='off'?getOff():getAbsent();const txt=list.length?list.map((e,i)=>`${i+1}. ${e.name}${designation(e)} - ${e.code}${which==='absent'&&suspended.includes(String(e.code))?' (Suspended)':''}`).join('\n'):'No employees';$('adminDailyList').innerHTML=`<p class="hint">Date: ${displayDate(d)} · ${list.length} employees</p><pre class="output">${escapeHtml(txt)}</pre><button class="btn full" onclick='copyRaw(${JSON.stringify(txt).replace(/'/g, '&#39;')})'>COPY LIST</button>`;}
+async function showAdminDailyList(which){const d=$('adminDate').value;$('workDate').value=d;if(navigator.onLine)await syncFinalizedAttendance(d);const list=which==='off'?getOff():getAbsent();const txt=list.length?list.map((e,i)=>`${i+1}. ${e.name}${designation(e)} - ${e.code}${which==='absent'&&suspended.includes(String(e.code))?' (Suspended)':''}`).join('\n'):'No employees';$('adminDailyList').innerHTML=`<p class="hint">Date: ${displayDate(d)} · ${list.length} employees</p><pre class="output">${escapeHtml(txt)}</pre><button class="btn full" onclick='copyRaw(${JSON.stringify(txt).replace(/'/g, '&#39;')})'>COPY LIST</button>`;}
 function adminSection(which){
  if(!adminAuthed)return;const box=$('adminWork');box.classList.remove('hidden');
  if(which==='monitor'){
@@ -735,6 +741,6 @@ async function toggleSuspended(code){
 }
 
 
-$('workDate').addEventListener('change',async()=>{if(currentCashier&&navigator.onLine){await syncMasterFromCloud($('workDate').value);if(currentView==='off'||currentView==='absent')renderUserPanel();}});
+$('workDate').addEventListener('change',async()=>{if(navigator.onLine&&(currentCashier||adminAuthed)){await Promise.all([syncMasterFromCloud($('workDate').value),syncFinalizedAttendance($('workDate').value)]);if(currentView==='off'||currentView==='absent')renderUserPanel();}});
 </script>
 </body></html>
