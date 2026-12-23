@@ -98,6 +98,9 @@ input:focus,select:focus{border-color:var(--g2);box-shadow:0 0 0 3px #238b5018}
 .umc-confirm-cancel{background:#edf2ee;color:#294b38}
 .umc-confirm-ok{background:#16804a;color:#fff}
 
+
+/* App viewport: all dashboard sections remain reachable inside a screen-height shell. */
+html,body{min-height:100%;}body{height:100dvh;overflow:hidden}.app{height:100dvh;max-height:100dvh;overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
 </style>
 </head>
 <body>
